@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Guessr Atlas — Proverbs · Myths · Money</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;0,9..144,900;1,9..144,500&family=Karla:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f3ecdd; --paper2:#ece2cc; --ink:#26211a; --ink-soft:#5b5344;
+    --terra:#bf4d28; --teal:#175e54; --gold:#d9a441; --line:#d8cbae;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{font-family:'Karla',sans-serif; color:var(--ink); background:var(--paper); overflow:hidden;}
+
+  .screen{
+    position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center;
+    background:
+      radial-gradient(1200px 700px at 70% -10%, rgba(217,164,65,.18), transparent 60%),
+      radial-gradient(900px 600px at 10% 110%, rgba(23,94,84,.14), transparent 60%),
+      var(--paper);
+    overflow:auto; padding:24px;
+  }
+  .panel{
+    max-width:720px; width:100%; text-align:center; padding:44px 40px;
+    background:rgba(255,252,244,.72); border:1px solid var(--line); border-radius:6px;
+    box-shadow:0 24px 60px -30px rgba(38,33,26,.45); position:relative;
+  }
+  .panel::before{content:""; position:absolute; inset:8px; pointer-events:none; border:1px solid var(--line); border-radius:3px;}
+  .kicker{letter-spacing:.32em; text-transform:uppercase; font-size:11px; color:var(--terra); font-weight:700;}
+  h1{font-family:'Fraunces',serif; font-weight:900; font-size:clamp(36px,6.5vw,58px); line-height:1.02; margin:10px 0 6px;}
+  h1 em{font-style:italic; color:var(--teal);}
+  .tagline{color:var(--ink-soft); font-size:16px; margin-bottom:26px;}
+
+  .modes{display:flex; gap:14px; justify-content:center; flex-wrap:wrap; margin-bottom:26px;}
+  .mode{
+    flex:1 1 180px; max-width:210px; padding:20px 16px 16px; border:1px solid var(--line); border-radius:5px;
+    background:var(--paper); cursor:pointer; text-align:center; position:relative;
+    transition:transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  }
+  .mode:hover{transform:translateY(-3px); box-shadow:0 16px 30px -16px rgba(38,33,26,.5); border-color:var(--gold);}
+  .mode .ic{font-size:34px;}
+  .mode b{display:block; font-family:'Fraunces',serif; font-size:19px; margin:8px 0 4px;}
+  .mode p{font-size:12.5px; color:var(--ink-soft); line-height:1.45;}
+  .mode .tag{
+    display:inline-block; margin-top:10px; font-size:10px; font-weight:700; letter-spacing:.16em;
+    text-transform:uppercase; color:var(--teal); border:1px solid var(--teal); border-radius:99px; padding:3px 10px;
+  }
+  .seedrow{display:flex; gap:10px; justify-content:center; align-items:center; margin-bottom:6px; flex-wrap:wrap;}
+  .seedrow label{font-size:13px; color:var(--ink-soft);}
+  #seedInput{
+    font-family:'Karla',sans-serif; font-size:15px; letter-spacing:.15em; text-transform:uppercase;
+    width:120px; text-align:center; padding:8px 10px; border:1px solid var(--line); border-radius:4px;
+    background:#fffdf6; color:var(--ink); outline:none;
+  }
+  #seedInput:focus{border-color:var(--gold);}
+  .btn{
+    font-family:'Karla',sans-serif; font-weight:700; font-size:15px; letter-spacing:.06em;
+    padding:13px 30px; border-radius:4px; border:1px solid transparent; cursor:pointer;
+    transition:transform .12s ease, box-shadow .12s ease, background .12s ease;
+  }
+  .btn:active{transform:translateY(1px);}
+  .btn-primary{background:var(--terra); color:#fff7ec; box-shadow:0 10px 22px -10px rgba(191,77,40,.7);}
+  .btn-primary:hover{background:#a63f1f;}
+  .btn-ghost{background:transparent; color:var(--teal); border-color:var(--teal);}
+  .btn-ghost:hover{background:rgba(23,94,84,.08);}
+  .footnote{margin-top:18px; font-size:11.5px; color:var(--ink-soft);}
+
+  /* ---------- Game ---------- */
+  #game{position:fixed; inset:0; display:none;}
+  #map{position:absolute; inset:0; background:#cfe0dd; filter:saturate(.82) sepia(.12);}
+  .hud{
+    position:absolute; top:14px; left:14px; right:14px; z-index:1000;
+    display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; gap:12px;
+  }
+  .chips{display:flex; gap:8px;}
+  .chip{
+    pointer-events:auto; background:var(--ink); color:var(--paper); font-size:12px; font-weight:700;
+    letter-spacing:.12em; text-transform:uppercase; padding:8px 14px; border-radius:3px;
+    box-shadow:0 8px 18px -8px rgba(38,33,26,.6); border:none; cursor:default;
+  }
+  .chip.alt{background:var(--teal);}
+  .chip.btn-chip{background:var(--paper); color:var(--ink); cursor:pointer; border:1px solid var(--line);}
+  .chip.btn-chip:hover{background:var(--paper2);}
+  #qCard{
+    position:absolute; z-index:1000; left:50%; transform:translateX(-50%); top:58px;
+    width:min(600px, calc(100% - 28px));
+    background:linear-gradient(180deg,#fffdf6,#f7efdd); border:1px solid var(--line); border-radius:6px;
+    padding:24px 30px 18px; text-align:center;
+    box-shadow:0 20px 40px -18px rgba(38,33,26,.5);
+    max-height:52vh; overflow:auto;
+  }
+  #qCard::before{
+    content:attr(data-ic); position:absolute; top:-20px; left:50%; transform:translateX(-50%);
+    width:40px; height:40px; line-height:40px; border-radius:50%;
+    background:var(--gold); color:#fffdf6; font-size:20px;
+    box-shadow:0 6px 14px -6px rgba(217,164,65,.9);
+  }
+  #qText{font-family:'Fraunces',serif; font-style:italic; font-weight:500; font-size:clamp(16px,2.4vw,21px); line-height:1.45;}
+  #qImgWrap{margin:6px 0 4px; display:none;}
+  #qImgBox{position:relative; display:inline-block; line-height:0;}
+  #qImg{max-width:100%; max-height:200px; border:1px solid var(--line); border-radius:4px; background:#fffdf6; box-shadow:0 8px 18px -10px rgba(38,33,26,.4);}
+  .redact{
+    position:absolute; background:repeating-linear-gradient(45deg,#26211a,#26211a 6px,#332c22 6px,#332c22 12px);
+    border:1px solid var(--gold); border-radius:2px; box-shadow:inset 0 0 6px rgba(0,0,0,.6);
+  }
+  #qHint{margin-top:9px; font-size:11.5px; letter-spacing:.16em; text-transform:uppercase; color:var(--ink-soft);}
+  #guessBar{position:absolute; z-index:1000; bottom:22px; left:50%; transform:translateX(-50%);}
+  #guessBtn[disabled]{opacity:.45; cursor:not-allowed; box-shadow:none;}
+
+  /* ---------- Reveal ---------- */
+  #reveal{
+    position:absolute; z-index:1100; bottom:0; left:0; right:0; transform:translateY(105%);
+    transition:transform .45s cubic-bezier(.2,.9,.25,1);
+    background:linear-gradient(180deg,#fffdf6,#f2e9d5); border-top:3px solid var(--gold);
+    padding:18px clamp(16px,4vw,44px) 22px; box-shadow:0 -18px 40px -18px rgba(38,33,26,.5);
+    max-height:58vh; overflow:auto;
+  }
+  #reveal.show{transform:translateY(0);}
+  .reveal-grid{display:flex; gap:22px; align-items:center; flex-wrap:wrap; max-width:1050px; margin:0 auto;}
+  #revealImgWrap{flex:0 0 auto; display:none;}
+  #revealImg{max-width:170px; max-height:150px; border:1px solid var(--line); border-radius:4px; box-shadow:0 8px 18px -10px rgba(38,33,26,.4);}
+  .reveal-left{flex:1 1 300px;}
+  #revealTitle{font-family:'Fraunces',serif; font-weight:900; font-size:clamp(22px,3.6vw,30px);}
+  #revealSub{color:var(--terra); font-weight:700; font-size:12.5px; letter-spacing:.14em; text-transform:uppercase; margin:2px 0 7px;}
+  #revealBody{color:var(--ink-soft); font-size:14.5px; line-height:1.5; max-width:520px;}
+  .reveal-right{flex:0 0 auto; text-align:center; min-width:180px;}
+  #revealDist{font-size:13.5px; color:var(--ink-soft);}
+  #revealPts{font-family:'Fraunces',serif; font-weight:900; font-size:42px; color:var(--teal); line-height:1.1;}
+  .ptsbar{width:180px; height:8px; background:var(--paper2); border-radius:99px; overflow:hidden; margin:8px auto 12px; border:1px solid var(--line);}
+  .ptsbar i{display:block; height:100%; width:0%; background:linear-gradient(90deg,var(--gold),var(--terra)); transition:width .9s cubic-bezier(.2,.8,.3,1);}
+
+  /* ---------- End ---------- */
+  #endPanel .rank{font-family:'Fraunces',serif; font-style:italic; font-size:22px; color:var(--terra); margin-bottom:4px;}
+  #endScore{font-family:'Fraunces',serif; font-weight:900; font-size:54px; line-height:1;}
+  #endScore span{font-size:19px; color:var(--ink-soft); font-weight:400;}
+  .rounds{margin:22px 0 24px; text-align:left; border-top:1px solid var(--line);}
+  .rrow{display:flex; justify-content:space-between; gap:10px; padding:9px 4px; border-bottom:1px solid var(--line); font-size:14px;}
+  .rrow .c{font-weight:700;}
+  .rrow .d{color:var(--ink-soft);}
+  .rrow .p{font-family:'Fraunces',serif; font-weight:700; color:var(--teal); min-width:52px; text-align:right;}
+  .endbtns{display:flex; gap:10px; justify-content:center; flex-wrap:wrap;}
+  #copyMsg{font-size:12px; color:var(--teal); height:16px; margin-top:10px;}
+
+  .pin{width:18px; height:18px; border-radius:50% 50% 50% 0; transform:rotate(-45deg);
+       border:2.5px solid #fffdf6; box-shadow:0 4px 10px rgba(38,33,26,.5);}
+  .pin-guess{background:var(--ink);}
+  .pin-answer{background:var(--terra);}
+  .leaflet-control-attribution{font-size:9px !important; background:rgba(255,253,246,.7) !important;}
+
+  @media (max-width:640px){
+    #qCard{padding:18px 16px 12px; top:60px;}
+    .panel{padding:34px 18px;}
+    .reveal-right{width:100%;}
+    #revealImg{max-width:120px;}
+  }
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div class="screen" id="homeScreen">
+  <div class="panel">
+    <div class="kicker">Three journeys · one map</div>
+    <h1>The Guessr <em>Atlas</em></h1>
+    <p class="tagline">Read the clue, drop a pin on the world, learn something on every reveal.</p>
+    <div class="modes">
+      <div class="mode" data-mode="proverbs">
+        <div class="ic">🗣️</div><b>ProverbGuessr</b>
+        <p>A folk proverb, translated literally. Guess the country it was born in.</p>
+        <span class="tag">53 proverbs</span>
+      </div>
+      <div class="mode" data-mode="myths">
+        <div class="ic">🐉</div><b>MythGuessr</b>
+        <p>A creature of folklore. The answer is a <i>region</i> — score full points anywhere inside its homeland.</p>
+        <span class="tag">34 creatures</span>
+      </div>
+      <div class="mode" data-mode="currency">
+        <div class="ic">💰</div><b>CurrencyGuessr</b>
+        <p>A real banknote from the Wikimedia archives — with the country's name blacked out. Whose money is this?</p>
+        <span class="tag">38 banknotes</span>
+      </div>
+      <div class="mode" data-mode="weddings">
+        <div class="ic">💍</div><b>WeddingGuessr</b>
+        <p>A real wedding tradition. Guess the country where couples celebrate this way.</p>
+        <span class="tag">38 traditions</span>
+      </div>
+    </div>
+    <div class="seedrow">
+      <label for="seedInput">Challenge code (share for identical rounds):</label>
+      <input id="seedInput" maxlength="8" spellcheck="false" autocomplete="off">
+    </div>
+    <p class="footnote">5 rounds · up to 5,000 pts each · pick a journey above to begin<br>Banknote &amp; creature images are hotlinked live from Wikipedia / Wikimedia Commons — nothing is stored.</p>
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="game">
+  <div id="map"></div>
+  <div class="hud">
+    <div class="chips">
+      <button class="chip btn-chip" id="menuBtn">← Atlas</button>
+      <div class="chip" id="roundChip">Round 1 / 5</div>
+    </div>
+    <div class="chips">
+      <div class="chip" id="modeChip"></div>
+      <div class="chip alt" id="scoreChip">0 pts</div>
+    </div>
+  </div>
+  <div id="qCard" data-ic="❝">
+    <div id="qText"></div>
+    <div id="qImgWrap"><span id="qImgBox"><img id="qImg" alt="banknote" referrerpolicy="no-referrer"></span></div>
+    <div id="qHint"></div>
+  </div>
+  <div id="guessBar">
+    <button class="btn btn-primary" id="guessBtn" disabled>Place a pin to guess</button>
+  </div>
+  <div id="reveal">
+    <div class="reveal-grid">
+      <div id="revealImgWrap"><img id="revealImg" alt="" referrerpolicy="no-referrer"></div>
+      <div class="reveal-left">
+        <div id="revealTitle"></div>
+        <div id="revealSub"></div>
+        <div id="revealBody"></div>
+      </div>
+      <div class="reveal-right">
+        <div id="revealDist"></div>
+        <div id="revealPts">0</div>
+        <div class="ptsbar"><i id="ptsFill"></i></div>
+        <button class="btn btn-ghost" id="nextBtn">Next →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- END -->
+<div class="screen" id="endScreen" style="display:none;">
+  <div class="panel" id="endPanel">
+    <div class="kicker" id="endKicker">Journey complete</div>
+    <div class="rank" id="endRank"></div>
+    <div id="endScore">0 <span>/ 25,000</span></div>
+    <div class="rounds" id="endRounds"></div>
+    <div class="endbtns">
+      <button class="btn btn-primary" id="againBtn">New Journey</button>
+      <button class="btn btn-ghost" id="rematchBtn">Replay Same Rounds</button>
+      <button class="btn btn-ghost" id="copyBtn">Copy Challenge</button>
+      <button class="btn btn-ghost" id="homeBtn">Atlas</button>
+    </div>
+    <div id="copyMsg"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+
+/* =============== PROVERBS (point answers) =============== */
+const PROVERBS = [
+ {c:"Ethiopia",f:"🇪🇹",lang:"Amharic",t:"When spiders unite, they can tie down a lion.",m:"Unity makes even the weak unstoppable — a beloved proverb of the Ethiopian highlands.",lat:9.03,lng:38.74},
+ {c:"Nigeria",f:"🇳🇬",lang:"Yoruba",t:"However far the stream flows, it never forgets its source.",m:"A Yoruba reminder that no matter how far you travel or rise, you must honor your origins.",lat:7.38,lng:3.94},
+ {c:"Kenya",f:"🇰🇪",lang:"Swahili",t:"Hurry, hurry has no blessing.",m:"'Haraka haraka haina baraka' — rushing invites mistakes. Take the unhurried road.",lat:-1.29,lng:36.82},
+ {c:"Ghana",f:"🇬🇭",lang:"Akan (Twi)",t:"The ruin of a nation begins in the homes of its people.",m:"An Akan teaching: a society's decay or strength starts with everyday family life.",lat:6.69,lng:-1.62},
+ {c:"Zimbabwe",f:"🇿🇼",lang:"Shona",t:"If you can walk, you can dance. If you can talk, you can sing.",m:"A Shona celebration of everyday joy — art belongs to everyone, not just experts.",lat:-17.83,lng:31.05},
+ {c:"Egypt",f:"🇪🇬",lang:"Arabic",t:"The barking of dogs does not disturb the man on a camel.",m:"Ride above petty criticism — those going somewhere shouldn't stoop to every noise below.",lat:30.04,lng:31.24},
+ {c:"South Africa",f:"🇿🇦",lang:"Zulu",t:"A person is a person through other people.",m:"'Umuntu ngumuntu ngabantu' — the heart of ubuntu philosophy: our humanity is bound together.",lat:-28.53,lng:30.89},
+ {c:"Madagascar",f:"🇲🇬",lang:"Malagasy",t:"Let your love be like the misty rain: coming softly, but flooding the river.",m:"A Malagasy image of quiet devotion — gentle daily acts that add up to something immense.",lat:-18.88,lng:47.51},
+ {c:"Mali",f:"🇲🇱",lang:"Bambara",t:"Knowledge is like a baobab tree — no one person's arms can embrace it.",m:"From the land of Timbuktu's libraries: learning is too vast for any single mind.",lat:12.65,lng:-8.00},
+ {c:"Tanzania",f:"🇹🇿",lang:"Swahili",t:"Little by little, a little becomes a lot.",m:"'Haba na haba, hujaza kibaba' — steady small efforts fill the measuring cup.",lat:-6.16,lng:39.20},
+ {c:"Morocco",f:"🇲🇦",lang:"Arabic / Amazigh",t:"Instruction in youth is like engraving in stone.",m:"What we learn young stays carved in us forever — a North African teaching on education.",lat:31.63,lng:-7.99},
+ {c:"Japan",f:"🇯🇵",lang:"Japanese",t:"Fall down seven times, get up eight.",m:"'Nana korobi ya oki' — resilience defined. Defeat only counts if you stay down.",lat:35.68,lng:139.69},
+ {c:"China",f:"🇨🇳",lang:"Chinese",t:"The best time to plant a tree was twenty years ago. The second-best time is now.",m:"Regret is useless; beginning today is always available.",lat:39.90,lng:116.40},
+ {c:"South Korea",f:"🇰🇷",lang:"Korean",t:"Words spoken by day are heard by birds; words spoken at night are heard by mice.",m:"Someone is always listening — be careful with secrets, day or night.",lat:37.57,lng:126.98},
+ {c:"India",f:"🇮🇳",lang:"Sanskrit",t:"The guest is God.",m:"'Atithi Devo Bhava' — hospitality as sacred duty, from the ancient Taittiriya Upanishad.",lat:25.32,lng:83.01},
+ {c:"Vietnam",f:"🇻🇳",lang:"Vietnamese",t:"When you eat the fruit, remember who planted the tree.",m:"Gratitude to those whose earlier labor made your good fortune possible.",lat:21.03,lng:105.85},
+ {c:"Thailand",f:"🇹🇭",lang:"Thai",t:"Go slowly, slowly — and you will get a beautiful knife.",m:"A blacksmith's wisdom: patience and care produce fine work; haste produces scrap.",lat:13.76,lng:100.50},
+ {c:"Indonesia",f:"🇮🇩",lang:"Indonesian",t:"Because of one drop of indigo, the whole pot of milk is spoiled.",m:"One bad deed can stain an entire reputation — handle your good name with care.",lat:-6.21,lng:106.85},
+ {c:"Philippines",f:"🇵🇭",lang:"Tagalog",t:"He who does not look back at where he came from will never reach his destination.",m:"A Filipino compass: knowing your roots is the prerequisite for going anywhere.",lat:14.60,lng:120.98},
+ {c:"Mongolia",f:"🇲🇳",lang:"Mongolian",t:"If you are afraid, don't do it. If you do it, don't be afraid.",m:"Steppe wisdom on commitment: hesitation after the leap is the only true mistake.",lat:47.89,lng:106.91},
+ {c:"Kazakhstan",f:"🇰🇿",lang:"Kazakh",t:"There is no land like your homeland, no people like your own.",m:"A nomad's truth: however wide the steppe, home pulls hardest.",lat:43.24,lng:76.95},
+ {c:"Afghanistan",f:"🇦🇫",lang:"Dari",t:"Drop by drop, a river is made.",m:"Great things assemble from tiny persistent contributions.",lat:34.53,lng:69.17},
+ {c:"Bangladesh",f:"🇧🇩",lang:"Bengali",t:"Fry the fish in its own oil.",m:"Solve a problem using the resources the problem itself provides — thrifty Bengali ingenuity.",lat:23.81,lng:90.41},
+ {c:"Cambodia",f:"🇰🇭",lang:"Khmer",t:"Don't let an angry man wash dishes; don't let a hungry man guard rice.",m:"Match the task to the person's state of mind — a wry Khmer take on human nature.",lat:11.56,lng:104.92},
+ {c:"Turkey",f:"🇹🇷",lang:"Turkish",t:"Coffee should be black as hell, strong as death, and sweet as love.",m:"From the culture that gave the world the coffeehouse — coffee as a whole philosophy.",lat:41.01,lng:28.98},
+ {c:"Iran",f:"🇮🇷",lang:"Persian",t:"Doubt is the key to knowledge.",m:"A Persian scholar's creed: questioning is not weakness — it is how understanding begins.",lat:32.65,lng:51.67},
+ {c:"Saudi Arabia",f:"🇸🇦",lang:"Arabic (Bedouin)",t:"Trust in God, but tie your camel.",m:"Faith and prudence are partners, not rivals — desert practicality at its finest.",lat:24.71,lng:46.68},
+ {c:"Lebanon",f:"🇱🇧",lang:"Arabic",t:"A book is a garden carried in the pocket.",m:"From a great literary crossroads of the Levant: reading as portable paradise.",lat:33.89,lng:35.50},
+ {c:"Ireland",f:"🇮🇪",lang:"Irish",t:"A good laugh and a long sleep are the two best cures for anything.",m:"Irish medicine: most troubles shrink before humor and rest.",lat:53.35,lng:-6.26},
+ {c:"Iceland",f:"🇮🇸",lang:"Icelandic",t:"Blind is the bookless man.",m:"From the island of the sagas, where medieval farmers wrote literature through polar winters.",lat:64.15,lng:-21.94},
+ {c:"Russia",f:"🇷🇺",lang:"Russian",t:"Trust, but verify.",m:"'Doveryai, no proveryai' — goodwill plus a healthy check. Made world-famous during Cold War summits.",lat:55.76,lng:37.62},
+ {c:"Italy",f:"🇮🇹",lang:"Italian",t:"Not all doughnuts come out with a hole.",m:"'Non tutte le ciambelle riescono col buco' — things don't always turn out as planned, and that's fine.",lat:40.85,lng:14.27},
+ {c:"Spain",f:"🇪🇸",lang:"Spanish",t:"Tomorrow is often the busiest day of the week.",m:"A sly jab at procrastination — 'mañana' can hold an infinite amount of postponed work.",lat:40.42,lng:-3.70},
+ {c:"Greece",f:"🇬🇷",lang:"Greek",t:"A society grows great when old men plant trees in whose shade they will never sit.",m:"The classical ideal of leaving good behind for strangers not yet born.",lat:37.98,lng:23.73},
+ {c:"Germany",f:"🇩🇪",lang:"German",t:"All beginnings are hard.",m:"'Aller Anfang ist schwer' — a stoic pat on the back for anyone starting anything.",lat:50.11,lng:8.68},
+ {c:"Portugal",f:"🇵🇹",lang:"Portuguese",t:"God writes straight with crooked lines.",m:"Detours and setbacks may be the route, not the obstacle — seafarers' faith from the Age of Discovery.",lat:38.72,lng:-9.14},
+ {c:"Sweden",f:"🇸🇪",lang:"Swedish",t:"Shared joy is double joy; shared sorrow is half sorrow.",m:"The mathematics of friendship, solved in Scandinavia.",lat:59.33,lng:18.07},
+ {c:"Poland",f:"🇵🇱",lang:"Polish",t:"Not my circus, not my monkeys.",m:"'Nie mój cyrk, nie moje małpy' — the world's most elegant way to refuse someone else's chaos.",lat:52.23,lng:21.01},
+ {c:"Netherlands",f:"🇳🇱",lang:"Dutch",t:"Tall trees catch a lot of wind.",m:"Prominence attracts criticism — a very Dutch caution against sticking out too proudly.",lat:52.37,lng:4.90},
+ {c:"France",f:"🇫🇷",lang:"French",t:"Little by little, the bird builds its nest.",m:"'Petit à petit, l'oiseau fait son nid' — patience assembles what ambition alone cannot.",lat:45.76,lng:4.83},
+ {c:"Ukraine",f:"🇺🇦",lang:"Ukrainian",t:"The church is near but the road is icy; the tavern is far but I will walk carefully.",m:"A twinkle-eyed confession: we always find a way to do what we actually want to do.",lat:50.45,lng:30.52},
+ {c:"Mexico",f:"🇲🇽",lang:"Spanish",t:"The shrimp that falls asleep is swept away by the current.",m:"'Camarón que se duerme se lo lleva la corriente' — stay alert, or the world moves on without you.",lat:19.43,lng:-99.13},
+ {c:"Brazil",f:"🇧🇷",lang:"Portuguese",t:"Soft water on hard stone strikes until it bores through.",m:"'Água mole em pedra dura...' — gentle persistence defeats hard resistance.",lat:-12.97,lng:-38.50},
+ {c:"Argentina",f:"🇦🇷",lang:"Spanish",t:"There is no evil that lasts a hundred years.",m:"'No hay mal que dure cien años' — every hardship, however endless it feels, expires.",lat:-34.60,lng:-58.38},
+ {c:"Peru",f:"🇵🇪",lang:"Quechua",t:"Do not steal, do not lie, do not be lazy.",m:"'Ama sua, ama llulla, ama quella' — the moral code of the Inca world, still spoken in the Andes.",lat:-13.53,lng:-71.97},
+ {c:"United States",f:"🇺🇸",lang:"American English",t:"The squeaky wheel gets the grease.",m:"A 19th-century Americanism: those who speak up get attended to first.",lat:41.88,lng:-87.63},
+ {c:"Canada",f:"🇨🇦",lang:"Inuit (Inuktitut)",t:"Only when the ice breaks will you truly know who is your friend.",m:"Arctic wisdom: crisis is the only honest test of loyalty.",lat:63.75,lng:-68.52},
+ {c:"Haiti",f:"🇭🇹",lang:"Haitian Creole",t:"Beyond the mountains, more mountains.",m:"'Dèyè mòn, gen mòn' — solve one problem and the next appears; endurance is the Haitian art.",lat:18.54,lng:-72.34},
+ {c:"Jamaica",f:"🇯🇲",lang:"Jamaican Patois",t:"Those who want it can't get it; those who get it don't want it.",m:"'Wanti wanti can't get it, getti getti no want it' — on the comedy of desire and abundance.",lat:18.02,lng:-76.80},
+ {c:"New Zealand",f:"🇳🇿",lang:"Māori",t:"What is the most important thing in the world? The people, the people, the people.",m:"'He tangata, he tangata, he tangata' — the most quoted whakataukī in Aotearoa.",lat:-36.85,lng:174.76},
+ {c:"Australia",f:"🇦🇺",lang:"Aboriginal saying",t:"Those who lose dreaming are lost.",m:"From the world's oldest living cultures: without story and connection to country, we drift.",lat:-23.70,lng:133.88},
+ {c:"Samoa",f:"🇼🇸",lang:"Samoan",t:"The path to leadership is through service.",m:"'O le ala i le pule o le tautua' — you earn the right to lead by serving first.",lat:-13.83,lng:-171.77},
+ {c:"Hawaiʻi (USA)",f:"🇺🇸",lang:"Hawaiian",t:"No task is too big when done together by all.",m:"'ʻAʻohe hana nui ke alu ʻia' — the canoe-hauling spirit of laulima, many hands working as one.",lat:21.31,lng:-157.86}
+];
+
+/* =============== MYTHS (region answers; circles = [lat,lng,radius km]) =============== */
+const WM="https://upload.wikimedia.org/wikipedia/";
+const MYTHS = [
+ {n:"Kappa",img:"commons/a/af/Kyoka_Hyaku-Monogatari_Kappa.jpg",d:"A green, child-sized river imp with a water-filled dish on its head. It drags horses into rivers, adores cucumbers, and is compulsively polite — bow to it, and it bows back, spilling its power.",rl:"Japan",circles:[[36.5,138,900]],m:"A yōkai of Japanese folklore — warning signs featuring kappa still stand beside rivers across Japan."},
+ {n:"Baba Yaga",img:"commons/6/6c/%D0%A1%D0%BA%D0%B0%D0%B7%D0%BA%D0%B0_%D0%91%D0%B0%D0%B1%D0%B0-%D1%8F%D0%B3%D0%B0_3.jpg",d:"A wild forest crone who flies in a giant mortar, steering with a pestle, and lives in a hut that walks about on chicken legs.",rl:"Slavic Eastern Europe",circles:[[55,32,1300]],m:"The great witch of Slavic fairy tales — ambiguous helper and devourer, told from Russia to Poland."},
+ {n:"Chupacabra",img:"commons/d/da/Chupacabra_%28artist%27s_rendition%29.jpg",d:"A spiny-backed livestock vampire that drains goats dry in the night, leaving twin puncture wounds and panicked farmers.",rl:"Puerto Rico & northern Mexico",circles:[[18.2,-66.5,350],[25,-102,1100]],m:"First reported in Puerto Rico in 1995; sightings raced through Mexico and the US Southwest within years."},
+ {n:"Bunyip",img:"commons/thumb/a/a8/Bunyip_1890.jpg/960px-Bunyip_1890.jpg",d:"A bellowing amphibious lurker of billabongs and swamps, blamed for unearthly night screams and swimmers who never surface.",rl:"South-eastern Australia",circles:[[-32,145,1300]],m:"From Aboriginal traditions of the Murray-Darling waterways; the word entered English by the 1840s."},
+ {n:"Taniwha",img:null,d:"A powerful water being dwelling in river bends, sea caves and dangerous currents. Some devour trespassers; others guard the people who honor them.",rl:"Aotearoa New Zealand",circles:[[-38.5,175.5,800],[-43.5,171,600]],m:"In Māori tradition some taniwha are kaitiaki — guardians — and some are man-eaters; many waterways still carry their names."},
+ {n:"Yeti",img:"commons/d/d1/Yeti_coloris%C3%A9.jpg",d:"The 'man-bear' of high snowfields, walking upright above the treeline, known chiefly from huge footprints pressed into glacier snow.",rl:"The Himalayas",circles:[[28.3,85,900]],m:"From Sherpa folklore of the high Himalaya; the name likely means 'bear of the rocky place'."},
+ {n:"Wendigo",img:null,d:"A gaunt giant of the winter forests, born of famine and greed — the more it devours, the hungrier it grows.",rl:"Great Lakes & northern forests",circles:[[49,-85,1500]],m:"An Algonquian spirit of winter famine from the northern woods of North America — a warning against selfishness."},
+ {n:"Anansi",img:"commons/thumb/9/93/Anansi-34.png/960px-Anansi-34.png",d:"A trickster spider who owns all the world's stories, having won them from the sky god by capturing a python, a leopard, and a swarm of hornets.",rl:"West Africa (Akan lands)",circles:[[7.5,-1.5,900]],m:"The Akan spider trickster of Ghana; carried across the Atlantic, he lives on in Caribbean and American tales."},
+ {n:"Mokele-mbembe",img:"commons/0/00/Mokele-mbembe_ill_artlibre_jnl.png",d:"A river-dwelling, long-necked giant said to haunt remote swamp channels, overturning canoes without eating the paddlers.",rl:"Congo Basin",circles:[[0.5,17,900]],m:"'One who stops the flow of rivers' in Lingala — the Congo Basin's most famous water monster."},
+ {n:"Impundulu",img:"commons/thumb/6/62/Hammerkop_Scopus_umbretta_National_Aviary_2000px.jpg/960px-Hammerkop_Scopus_umbretta_National_Aviary_2000px.jpg",d:"The lightning bird — a black-and-white bird that summons thunder and storms with the beating of its wings, and serves witches as a vampire familiar.",rl:"Southern Africa",circles:[[-30,27,900]],m:"From Xhosa and Zulu lore; often identified with the hammerkop, whose nests no one dares disturb."},
+ {n:"Mami Wata",img:"commons/thumb/b/b2/Figure_of_Mammy_Wata_in_Boat%2C_Nigeria_-_Staatliches_Museum_f%C3%BCr_V%C3%B6lkerkunde_M%C3%BCnchen_-_DSC08436.JPG/960px-Figure_of_Mammy_Wata_in_Boat%2C_Nigeria_-_Staatliches_Museum_f%C3%BCr_V%C3%B6lkerkunde_M%C3%BCnchen_-_DSC08436.JPG",d:"A mirror-holding water spirit — half woman, half fish, wreathed in snakes — who grants wealth to her devotees but demands faithfulness.",rl:"West & Central African coast",circles:[[5.5,3,1200]],m:"Venerated along the Gulf of Guinea coast; her worship crossed the Atlantic with the diaspora."},
+ {n:"Kraken",img:"commons/thumb/4/44/Le_Poulpe_Colossal.jpg/960px-Le_Poulpe_Colossal.jpg",d:"A ship-swallowing sea giant so vast that sailors anchor on its back, mistaking it for an island — until the island sinks.",rl:"Norwegian Sea",circles:[[66,5,1000]],m:"The terror of Norse sailors off Norway and Greenland; almost certainly inspired by giant squid."},
+ {n:"Leprechaun",img:"commons/0/0b/Leprechaun_ill_artlibre_jnl.png",d:"A solitary fairy shoemaker who hoards gold at the rainbow's end; catch him and he must grant three wishes — but he always escapes.",rl:"Ireland",circles:[[53.4,-8,300]],m:"Ireland's solitary fairy, first recorded in a medieval tale of water sprites; cobbler to the other fairies."},
+ {n:"Golem",img:"commons/thumb/f/f1/Golem_%E2%80%93_Mikol%C3%A1%C5%A1_Ale%C5%A1_%28Star%C3%A9_pov%C4%9Bsti_%C4%8Desk%C3%A9%29.jpg/960px-Golem_%E2%80%93_Mikol%C3%A1%C5%A1_Ale%C5%A1_%28Star%C3%A9_pov%C4%9Bsti_%C4%8Desk%C3%A9%29.jpg",d:"A man shaped from river clay and animated by a holy word written on its forehead, built to guard a persecuted quarter — erase one letter and it stops.",rl:"Bohemia (Prague)",circles:[[50.1,14.4,300]],m:"Bound to Prague's Old-New Synagogue, in whose attic Rabbi Loew's golem is said to rest still."},
+ {n:"Jiangshi",img:"commons/thumb/e/ef/Jiangshi_custome.jpg/960px-Jiangshi_custome.jpg",d:"A stiff-limbed corpse in the robes of an official that travels by hopping, arms outstretched, draining the life-breath of the living. A paper talisman on the forehead stops it cold.",rl:"China",circles:[[30,112,1400]],m:"China's 'hopping vampire', star of Qing-era ghost stories and a whole genre of Hong Kong cinema."},
+ {n:"Nāga",img:"commons/f/f7/Naga_et_Nagini_%28Temple_de_Chennakeshava_%C3%A0_Belur%2C_Inde%29_%2814319408898%29_%28cropped%29.jpg",d:"Serpent royalty of rivers and rain — cobra-hooded guardians of treasure and thresholds who can take human form.",rl:"South & Southeast Asia",circles:[[20,80,1200],[14,103,1000]],m:"Serpent divinities honored from the Indus to the Mekong, carved on temples across two subcontinents."},
+ {n:"Penanggalan",img:null,d:"By day an ordinary woman; by night, a detached flying head trailing glowing entrails, hunting for the blood of newborns.",rl:"Malay world",circles:[[3,109,1300]],m:"A Malay horror; houses were once ringed with thorny jeruju leaves to snag her dangling innards."},
+ {n:"Manananggal",img:"commons/thumb/5/50/Manananggal.jpg/960px-Manananggal.jpg",d:"A winged torso that separates from its lower half at dusk to hunt. Salt the abandoned legs, and it cannot rejoin itself before dawn destroys it.",rl:"Philippines",circles:[[12,122,800]],m:"The Philippines' self-severing vampire — cousin to the Malay penanggalan and Bali's leyak."},
+ {n:"Curupira",img:"commons/f/f8/O_Curupira_-_Manoel_Santiago%2C_1926.jpg",d:"A fiery-haired forest guardian whose feet point backwards, leaving tracks that lead intruders the wrong way, protecting the animals from greedy hunters.",rl:"Amazon Basin",circles:[[-4,-63,1300]],m:"A guardian of the Amazon in Tupi lore — his backwards footprints walk poachers in circles until they give up."},
+ {n:"Pombero",img:"commons/thumb/9/91/Pombero.Mito_paraguayo.JPG/960px-Pombero.Mito_paraguayo.JPG",d:"A short, hairy wanderer of the night countryside who whistles like a bird, steals honey and eggs, and must be appeased with gifts of tobacco.",rl:"Guaraní lowlands",circles:[[-25.5,-57.5,700]],m:"The Guaraní 'lord of the night' of Paraguay and the surrounding lowlands; leave him cigars or he'll braid knots into your horses' manes."},
+ {n:"Pishtaco",img:"commons/6/64/Retablo11-Pistaku.jpeg",d:"A pale stranger met on lonely mountain roads who harvests the body fat of travelers — for bells, machines, or medicine, depending on the century.",rl:"The Andes",circles:[[-15,-70,900]],m:"An Andean bogeyman born of colonial fear, still invoked in the highlands of Peru and Bolivia."},
+ {n:"Nagual",img:"commons/thumb/7/7a/Codex_Borgia_page_22.jpg/960px-Codex_Borgia_page_22.jpg",d:"A sorcerer who slips out of human form at night to run the hills as a jaguar, a coyote, or a turkey — and whatever wounds the animal appears on the man.",rl:"Mesoamerica",circles:[[17.5,-96,800]],m:"Mesoamerican shapeshifters, drawn in the ancient painted codices of Mexico."},
+ {n:"Qalupalik",img:null,d:"A green-skinned sea hag who hums softly beneath the ice, waiting to snatch children who wander too near the cracks and carry them off in the pouch of her parka.",rl:"Inuit Arctic",circles:[[67,-80,1400],[72,-42,800]],m:"An Inuit cautionary spirit: her humming under the sea ice keeps children well away from thin ice."},
+ {n:"Menehune",img:"commons/thumb/4/40/Alekoko_fishpond.jpg/960px-Alekoko_fishpond.jpg",d:"Master builders of small stature who work only in darkness, finishing entire fishponds and temples in a single night — and abandoning any job seen by dawn.",rl:"Hawaiian Islands",circles:[[20.9,-157.3,450]],m:"Hawaii's overnight engineers — the ancient Alekoko ('Menehune') Fishpond on Kauai still bears their name."},
+ {n:"Bigfoot",img:"commons/thumb/8/81/Patterson_Gimlin_Bigfoot.jpg/960px-Patterson_Gimlin_Bigfoot.jpg",d:"A shaggy, eight-foot forest walker of misty conifer country, known from plaster casts of enormous footprints and one endlessly debated strip of film.",rl:"Pacific Northwest",circles:[[46,-122.5,900]],m:"From Salish 'sasq'ets'; the shaky 1967 Patterson-Gimlin film made him a global celebrity."},
+ {n:"Jersey Devil",img:"commons/thumb/5/5c/Jersey_Devil.svg/960px-Jersey_Devil.svg.png",d:"A hooved, bat-winged, horse-headed thing — a cursed thirteenth child that flew up the chimney and into the pines, where it screams to this day.",rl:"New Jersey Pine Barrens",circles:[[39.8,-74.6,220]],m:"Born, legend says, to Mother Leeds in 1735 — the cursed 13th child of the Pine Barrens."},
+ {n:"Loch Ness Monster",img:"commons/thumb/b/b3/Loch_Ness_Monster_Surgeon%27s_photograph.jpg/960px-Loch_Ness_Monster_Surgeon%27s_photograph.jpg",d:"A long-necked something living in a cold, deep glen lake — hunted by sonar, submarine, and tour boat since the 1930s.",rl:"Scottish Highlands",circles:[[57.3,-4.4,250]],m:"The famous 1934 'surgeon's photograph' was a confessed hoax; the legend outlived it effortlessly."},
+ {n:"Tatzelwurm",img:"commons/thumb/c/c5/Dalla_Torre%281887%29-Drachensage-217-Bergstuz_oder_Stollwurm.jpg/960px-Dalla_Torre%281887%29-Drachensage-217-Bergstuz_oder_Stollwurm.jpg",d:"A stubby, cat-faced serpent of high mountain scree slopes that hisses and leaps at startled climbers.",rl:"The Alps",circles:[[46.8,10,450]],m:"The Alps' pocket dragon, reported by shepherds from Switzerland to Austria well into the 1900s."},
+ {n:"Jinn",img:"commons/thumb/f/f6/Shah_Namah%2C_the_Persian_Epic_of_the_Kings_Wellcome_L0035191.jpg/960px-Shah_Namah%2C_the_Persian_Epic_of_the_Kings_Wellcome_L0035191.jpg",d:"Beings of smokeless fire who live invisibly alongside us in deserts, ruins, and bathhouses — capable of possession, mischief, and the granting of wishes.",rl:"Arabia & the Middle East",circles:[[24,45,1400]],m:"Older than Islam and written into the Quran; the 'genie' of Aladdin is their distant export."},
+ {n:"Simurgh",img:"commons/thumb/f/f2/Senmurv.svg/960px-Senmurv.svg.png",d:"An ancient, benevolent giant bird nesting in the Tree of All Seeds — so old it has watched the world be destroyed and reborn three times.",rl:"Persia (Iran)",circles:[[32.5,53,900]],m:"Persia's wise bird, who raised the hero Zāl in the Shahnameh, the epic of kings."},
+ {n:"Dokkaebi",img:"commons/thumb/9/97/%EC%82%B0%EC%88%98%EA%B7%80%EB%AC%B8%EC%A0%84.jpg/960px-%EC%82%B0%EC%88%98%EA%B7%80%EB%AC%B8%EC%A0%84.jpg",d:"A horned goblin born from a discarded household object — a broom, a sieve, a poker. It loves wrestling matches, buckwheat jelly, and its magic wish-granting club.",rl:"Korean Peninsula",circles:[[36.5,127.8,450]],m:"Korea's goblins are mischievous rather than evil: they reward the kind and challenge the proud to wrestle."},
+ {n:"Grootslang",img:"commons/thumb/d/d8/Python_natalensis_G._J._Alexander.JPG/960px-Python_natalensis_G._J._Alexander.JPG",d:"A primordial 'great snake' — part elephant, part serpent — coiled in a cave of diamonds at a river mouth, ransoming captured elephants for gems.",rl:"Richtersveld, South Africa",circles:[[-28.5,17.5,450]],m:"Said to guard the 'Wonder Hole' cave near the Orange River; the name is Afrikaans for 'great snake'."},
+ {n:"Almas",img:null,d:"A shy, hair-covered wild-person of remote steppe and mountain taiga, walking upright, glimpsed at dusk by herders for centuries.",rl:"Mongolia & southern Siberia",circles:[[48,98,1200],[52,105,800]],m:"The wild-folk of Mongolian and south-Siberian tradition — a steppe cousin of the Himalayan yeti."},
+ {n:"El Silbón",img:"commons/3/31/El_Silb%C3%B3n.JPG",d:"A gaunt wandering ghost carrying a sack of bones, whose whistle deceives: heard loud, he is far away; heard faintly, he is already beside you.",rl:"Llanos of Venezuela & Colombia",circles:[[7,-69,700]],m:"The whistling ghost of the great llanos grasslands — a favorite tale for terrifying children at night."}
+];
+
+/* =============== CURRENCY (point answers, Wikimedia hotlinks) =============== */
+const CFP=f=>"https://commons.wikimedia.org/wiki/Special:FilePath/"+encodeURIComponent(f)+"?width=640";
+const CURRENCIES = [
+ {c:"Japan",f:"🇯🇵",cur:"Japanese yen",img:"1000 yen banknote 2004.jpg",m:"The 1,000-yen note of 2004 carries bacteriologist Hideyo Noguchi — Japan favors scientists and writers over politicians.",lat:35.68,lng:139.69},
+ {c:"India",f:"🇮🇳",cur:"Indian rupee",img:"First banknote of independent India, one rupee, 1949.jpg",m:"The first banknote of independent India (1949). 'Rupee' comes from Sanskrit rūpya — wrought silver.",lat:28.61,lng:77.21},
+ {c:"Brazil",f:"🇧🇷",cur:"Brazilian real",img:"Brazil 500 Mil Reis Banknote of 1931.jpg",m:"A 500 mil-réis note of 1931 — the réis was the real's ancestor; the modern real arrived in 1994 to slay hyperinflation.",lat:-15.79,lng:-47.88},
+ {c:"Mexico",f:"🇲🇽",cur:"Mexican peso",img:"Billete de 1 peso del Ejército Constitucionalista de México (anverso).jpg",m:"A revolutionary 1-peso note issued by the Constitutionalist Army — money printed mid-revolution, 1910s.",lat:19.43,lng:-99.13},
+ {c:"Egypt",f:"🇪🇬",cur:"Egyptian pound",img:"Egyptian First pound bill.jpg",m:"An early Egyptian pound. Modern notes are bilingual: Arabic and hieroglyph-flavored motifs on one side, English on the other.",lat:30.04,lng:31.24},
+ {c:"South Africa",f:"🇿🇦",cur:"South African rand",img:"Bankbiljet van twee Zuid-Afrikaanse rand, NG-2016-4-A.jpg",m:"A two-rand note. The rand is named for the Witwatersrand — 'white waters ridge' — the gold reef that built Johannesburg.",lat:-25.75,lng:28.19},
+ {c:"Kenya",f:"🇰🇪",cur:"Kenyan shilling",img:"Kenyan 20 Shilling Note.jpg",m:"Twenty Kenyan shillings. Older notes carry 'Harambee' — 'let us all pull together', Kenya's national motto.",lat:-1.29,lng:36.82},
+ {c:"Nigeria",f:"🇳🇬",cur:"Nigerian naira",img:"Azikiwe 500 Naira note.jpg",m:"The 500-naira note carries Nnamdi Azikiwe, first President of Nigeria.",lat:9.08,lng:7.40},
+ {c:"Morocco",f:"🇲🇦",cur:"Moroccan dirham",img:"10 dirham back.jpg",m:"Ten Moroccan dirhams. 'Dirham' descends from the Greek drachma, carried into Arabic over a millennium ago.",lat:34.02,lng:-6.84},
+ {c:"Switzerland",f:"🇨🇭",cur:"Swiss franc",img:"Euler-10 Swiss Franc banknote (front).jpg",m:"A 10-franc note honoring mathematician Leonhard Euler — Switzerland puts scientists on its money.",lat:46.95,lng:7.45},
+ {c:"Norway",f:"🇳🇴",cur:"Norwegian krone",img:"Karmsund folkemuseum (Regional Museum) Haugesund Norway Globus 2020-06-10 Gamle norske sedler Misc old Norwegian banknotes 1917–1982 DSC00322.jpg",m:"Old kroner notes, 1917-1982. 'Krone' means crown — Norway, Denmark and Sweden all crowned their currencies.",lat:59.91,lng:10.75},
+ {c:"Poland",f:"🇵🇱",cur:"Polish złoty",img:"2 złote banknote, averse (Poland, 1936).jpg",m:"Two złote of 1936. 'Złoty' simply means 'golden'.",lat:52.23,lng:21.01},
+ {c:"Czechia",f:"🇨🇿",cur:"Czech koruna",img:"100 Czech koruna Obverse.jpg",m:"One hundred koruna. The Czechs kept their crown when they split with Slovakia in 1993 — and still haven't adopted the euro.",lat:50.09,lng:14.42},
+ {c:"Hungary",f:"🇭🇺",cur:"Hungarian forint",img:"Hungary, 100 Forint 1992 Banknote.jpg",m:"One hundred forint, 1992. The forint is named after the golden florin of Florence.",lat:47.50,lng:19.04},
+ {c:"Turkey",f:"🇹🇷",cur:"Turkish lira",img:"50 Türk Lirası front.jpg",m:"Fifty Turkish lira. In 2005 Turkey deleted six zeros from its banknotes overnight.",lat:39.93,lng:32.86},
+ {c:"Israel",f:"🇮🇱",cur:"Israeli new shekel",img:"5 Israeli new shekel in 1985 Obverse.jpg",m:"Five new shekels, 1985. 'Shekel' is a 3,000-year-old word — originally a unit of weight.",lat:31.77,lng:35.21},
+ {c:"Saudi Arabia",f:"🇸🇦",cur:"Saudi riyal",img:"1968 Saudi 10 Riyal.jpg",m:"Ten riyals of 1968. 'Riyal' descends from the Spanish real — 'royal' — via centuries of trade.",lat:24.71,lng:46.68},
+ {c:"Iran",f:"🇮🇷",cur:"Iranian rial",img:"100 Rials Iranian Bank Note.jpeg",m:"One hundred rials. Iranians quote prices in tomans — an older unit worth ten rials — confusing visitors ever since.",lat:35.69,lng:51.39},
+ {c:"Thailand",f:"🇹🇭",cur:"Thai baht",img:"Series 10 Thailand Banknote.jpg",m:"A Series-10 baht note. Stepping on Thai money is offensive — it bears the King's image.",lat:13.76,lng:100.50},
+ {c:"Vietnam",f:"🇻🇳",cur:"Vietnamese đồng",img:"Vietnam 5000 Dong 1953 Averse.jpg",m:"Five thousand đồng, 1953. 'Đồng' means copper — the metal of the old cast coins.",lat:21.03,lng:105.85},
+ {c:"Indonesia",f:"🇮🇩",cur:"Indonesian rupiah",img:"20000 rupiah bill, 2011 revision (2013 date), processed, obverse+reverse.jpg",m:"Twenty thousand rupiah. Rupiah and rupee are cousins — both from Sanskrit rūpya, wrought silver.",lat:-6.21,lng:106.85},
+ {c:"South Korea",f:"🇰🇷",cur:"South Korean won",img:"50000 KRW 2009 ob.jpg",m:"The 50,000-won note (2009) carries Shin Saimdang — the first woman on Korean currency.",lat:37.57,lng:126.98},
+ {c:"China",f:"🇨🇳",cur:"Chinese renminbi",img:"10,000 Yuan (人民幣) - People's Bank of China (1951) KKNews - Obverse.jpg",m:"Ten thousand yuan, 1951 — printed before the 1955 revaluation. 'Renminbi' means 'the people's currency'.",lat:39.90,lng:116.40},
+ {c:"Philippines",f:"🇵🇭",cur:"Philippine peso",img:"NDS reverse 1000 Philippine peso bill.png",m:"The 1,000-piso note celebrates three WWII heroes; its reverse shows the Tubbataha Reefs.",lat:14.60,lng:120.98},
+ {c:"Australia",f:"🇦🇺",cur:"Australian dollar",img:"Australian $20 - original series - obverse.jpg",m:"An original-series $20. In 1988 Australia invented the polymer banknote — plastic money the world copied.",lat:-33.87,lng:151.21},
+ {c:"Canada",f:"🇨🇦",cur:"Canadian dollar",img:"Reverse of $1 banknote, Canada 1954 Series, \"Devil's Head\" printing.jpg",m:"The 1954 'Devil's Head' dollar — people saw a demon's face in the Queen's hair, and the plates were re-engraved.",lat:45.42,lng:-75.70},
+ {c:"United States",f:"🇺🇸",cur:"US dollar",img:"United States one dollar bill, obverse.jpg",m:"The $1 bill's design has been essentially frozen since 1963 — the pyramid and eagle date to 1935.",lat:38.90,lng:-77.04},
+ {c:"Argentina",f:"🇦🇷",cur:"Argentine peso",img:"200 pesos banknote - Animales Autóctonos - Obverse.jpg",m:"The 200-peso 'native animals' note features the southern right whale.",lat:-34.60,lng:-58.38},
+ {c:"Peru",f:"🇵🇪",cur:"Peruvian sol",img:"Peru half Libra Peruana de oro banknote of 1922.jpg",m:"A gold-backed half-libra of 1922. Today's currency, the sol, means 'sun' — an Inca inheritance.",lat:-12.05,lng:-77.04},
+ {c:"Chile",f:"🇨🇱",cur:"Chilean peso",img:"1 peso-Chile 1891.jpg",m:"One Chilean peso of 1891, printed the year of Chile's civil war.",lat:-33.45,lng:-70.67},
+ {c:"Colombia",f:"🇨🇴",cur:"Colombian peso",img:"100 Pesos - Banco De Oriente (1900) Bisco5 01.jpg",m:"One hundred pesos from Banco de Oriente (1900) — the era when private Colombian banks printed their own money.",lat:4.71,lng:-74.07},
+ {c:"Kazakhstan",f:"🇰🇿",cur:"Kazakhstani tenge",img:"Kazakhstani tenge 10000 (2006).jpg",m:"The 10,000-tenge note — Kazakh notes have repeatedly won 'banknote of the year' for sheer artistry.",lat:51.17,lng:71.43},
+ {c:"Mongolia",f:"🇲🇳",cur:"Mongolian tögrög",img:"5 Tögrög - recto 1941.png",m:"Five tögrög of 1941, bearing revolutionary hero Damdin Sükhbaatar. 'Tögrög' means 'round thing'.",lat:47.89,lng:106.91},
+ {c:"Sri Lanka",f:"🇱🇰",cur:"Sri Lankan rupee",img:"CEY-23-Government of Ceylon-5 Rupees (1929).jpg",m:"Five rupees of the Government of Ceylon, 1929 — the island's colonial-era name, kept until 1972.",lat:6.93,lng:79.86},
+ {c:"Bangladesh",f:"🇧🇩",cur:"Bangladeshi taka",img:"Taka Banknotes specimen.jpg",m:"Taka specimen notes. 'Taka' comes from tanka, an ancient stamped silver coin of Bengal.",lat:23.81,lng:90.41},
+ {c:"Ethiopia",f:"🇪🇹",cur:"Ethiopian birr",img:"Baknote of Ethiopia.jpg",m:"An Ethiopian birr note. 'Birr' means silver in Amharic — Ethiopia was never colonized and minted its own.",lat:9.03,lng:38.74},
+ {c:"Iceland",f:"🇮🇸",cur:"Icelandic króna",img:"5 krónur banknote (obverse side) from 1928.png",m:"Five krónur of 1928 — money for a nation of, then, barely 100,000 people.",lat:64.15,lng:-21.94},
+ {c:"Jamaica",f:"🇯🇲",cur:"Jamaican dollar",img:"Jamaicantwodollarbill(reverse) 01.JPG",m:"The two-dollar note. Jamaica switched from pounds to dollars in 1969.",lat:18.02,lng:-76.80}
+];
+
+/* Redaction rectangles [x,y,w,h] as fractions of the image — cover printed country names */
+const REDACT={
+ "Japan":[], "Israel":[], "Thailand":[], "South Korea":[], "China":[], "Chile":[], "Colombia":[], "Kazakhstan":[], "Bangladesh":[],
+ "India":[[0.33,0.03,0.36,0.15]],
+ "Brazil":[[0.15,0.04,0.68,0.17]],
+ "Mexico":[[0.06,0.06,0.86,0.17]],
+ "Egypt":[[0.15,0.05,0.72,0.13],[0.02,0.53,0.30,0.12],[0.56,0.51,0.36,0.11]],
+ "South Africa":[[0.40,0.10,0.36,0.20],[0.40,0.30,0.34,0.24],[0.40,0.65,0.37,0.20]],
+ "Kenya":[[0.17,0.06,0.44,0.13],[0.63,0.49,0.24,0.10]],
+ "Nigeria":[[0.48,0.02,0.34,0.20]],
+ "Morocco":[[0.38,0.02,0.34,0.17]],
+ "Switzerland":[[0.00,0.00,0.10,1.00]],
+ "Norway":[[0.10,0.05,0.26,0.10],[0.63,0.05,0.27,0.11],[0.06,0.29,0.30,0.08],[0.58,0.28,0.30,0.08],[0.08,0.53,0.28,0.10],[0.60,0.55,0.28,0.09],[0.08,0.76,0.28,0.09],[0.58,0.82,0.30,0.10]],
+ "Poland":[[0.07,0.08,0.62,0.18],[0.10,0.44,0.50,0.13]],
+ "Czechia":[[0.34,0.42,0.36,0.22],[0.36,0.78,0.32,0.14]],
+ "Hungary":[[0.40,0.20,0.42,0.30]],
+ "Turkey":[[0.01,0.01,0.64,0.09],[0.24,0.55,0.30,0.14],[0.03,0.91,0.55,0.07]],
+ "Saudi Arabia":[[0.15,0.555,0.72,0.09]],
+ "Iran":[[0.08,0.53,0.74,0.12]],
+ "Vietnam":[[0.17,0.02,0.74,0.11]],
+ "Indonesia":[[0.02,0.37,0.33,0.06],[0.63,0.535,0.35,0.07]],
+ "Philippines":[[0.03,0.86,0.30,0.06]],
+ "Australia":[[0.23,0.02,0.56,0.09],[0.24,0.86,0.40,0.10]],
+ "Canada":[[0.14,0.82,0.72,0.12]],
+ "United States":[[0.13,0.01,0.74,0.20],[0.62,0.24,0.17,0.08]],
+ "Argentina":[[0.78,0.40,0.20,0.55]],
+ "Peru":[[0.24,0.04,0.54,0.16],[0.28,0.61,0.44,0.10],[0.28,0.70,0.22,0.06]],
+ "Mongolia":[[0.43,0.30,0.32,0.17]],
+ "Sri Lanka":[[0.06,0.04,0.85,0.09],[0.32,0.36,0.32,0.05],[0.05,0.41,0.48,0.07]],
+ "Ethiopia":[[0.14,0.03,0.55,0.18]],
+ "Iceland":[[0.20,0.06,0.58,0.13],[0.20,0.64,0.52,0.11],[0.58,0.33,0.35,0.28]],
+ "Jamaica":[[0.28,0.02,0.55,0.17]]
+};
+
+/* =============== WEDDINGS (point answers) =============== */
+const WEDDINGS = [
+ {c:"India",f:"🇮🇳",t:"Nights before the wedding, the bride's hands and feet are painted with intricate henna designs — and hidden somewhere in the pattern are the groom's initials, which he must find.",m:"Mehndi night, the joyful pre-wedding ceremony across India. The darker the stain, they say, the deeper the love.",lat:28.61,lng:77.21},
+ {c:"China",f:"🇨🇳",t:"The bride wears red from head to toe, and the couple kneels to serve tea to both sets of parents — the moment the two families truly become one.",m:"The Chinese wedding tea ceremony. Red is the color of luck and joy; white is reserved for mourning.",lat:31.23,lng:121.47},
+ {c:"Japan",f:"🇯🇵",t:"The couple takes three sips each from three cups of rice wine — nine sips that seal the marriage.",m:"San-san-kudo, 'three-three-nine' — the sake-sharing heart of a Shinto wedding.",lat:35.68,lng:139.69},
+ {c:"South Korea",f:"🇰🇷",t:"The groom presents his new mother-in-law with wooden geese — birds that mate for life. Later his friends beat the soles of his feet with a dried fish while quizzing him.",m:"Kireogi wedding geese, plus the playful foot-whipping that tests a Korean groom's wits before he may leave with his bride.",lat:37.57,lng:126.98},
+ {c:"Philippines",f:"🇵🇭",t:"Sponsors drape a white veil over the couple and loop a silken cord in a figure-eight around their shoulders, binding them for life.",m:"The veil-and-cord ceremony of a Filipino Catholic wedding.",lat:14.60,lng:120.98},
+ {c:"Indonesia",f:"🇮🇩",t:"The groom crushes a raw egg with his bare foot, and the bride kneels to wash his foot with flower water.",m:"The Javanese egg-breaking ritual — an exchange of duty and devotion in Indonesia.",lat:-7.80,lng:110.36},
+ {c:"Malaysia",f:"🇲🇾",t:"For three days and three nights after the wedding, the couple may not leave the house — or use the bathroom. Relatives stand watch to make sure.",m:"The Tidong people of Borneo believe surviving this ordeal together brings a lifetime of luck and healthy children.",lat:4.30,lng:117.90},
+ {c:"Cambodia",f:"🇰🇭",t:"The celebration opens with a symbolic haircut: singers ceremonially snip locks from bride and groom to wash away the past and begin fresh.",m:"The Khmer hair-cutting ceremony, one act of a traditional three-day Cambodian wedding.",lat:11.56,lng:104.92},
+ {c:"Vietnam",f:"🇻🇳",t:"The groom's family processes through the streets carrying stacks of round red lacquered boxes — betel, tea, fruit and cake — to formally ask for the bride.",m:"The Vietnamese betrothal procession (lễ ăn hỏi) with its red gift boxes, held before the wedding itself.",lat:21.03,lng:105.85},
+ {c:"Pakistan",f:"🇵🇰",t:"The bride's sisters and friends steal the groom's shoes during the ceremony and ransom them back for cash while he tries in vain to guard them.",m:"Joota chupai — the beloved shoe-stealing game of weddings in Pakistan and across South Asia.",lat:31.55,lng:74.34},
+ {c:"Iran",f:"🇮🇷",t:"The couple sits before a mirrored spread of candles, herbs and painted eggs, while happily married women grind two sugar cones over their heads.",m:"The sofreh aghd of a Persian wedding — literally showering the couple in sweetness.",lat:35.69,lng:51.39},
+ {c:"Israel",f:"🇮🇱",t:"At the peak of the ceremony, the groom stamps on a glass wrapped in cloth; as it shatters, the crowd erupts in congratulations.",m:"Breaking the glass under the chuppah — the bittersweet climax of a Jewish wedding.",lat:31.77,lng:35.21},
+ {c:"Lebanon",f:"🇱🇧",t:"Before the couple even arrives, drummers, dancers and sword-spinners take over the street to escort them in a roaring parade.",m:"The zaffe — the wedding procession famous in Lebanon and across the Levant.",lat:33.89,lng:35.50},
+ {c:"Turkey",f:"🇹🇷",t:"On henna night the bride wears a red veil and guests pin gold coins and banknotes to the couple's clothes until they glitter.",m:"Kına gecesi and the gold-pinning tradition of Turkish weddings.",lat:39.93,lng:32.86},
+ {c:"Germany",f:"🇩🇪",t:"On the eve of the wedding, guests smash plates, cups and porcelain at the couple's door — then hand them brooms to sweep it all up together.",m:"Polterabend: 'shards bring luck', and the sweeping is the couple's first teamwork.",lat:52.52,lng:13.40},
+ {c:"France",f:"🇫🇷",t:"At the reception towers a pyramid of cream-filled pastry balls glued together with caramel; toppling it is a very bad omen.",m:"The croquembouche — the architectural wedding cake of France.",lat:48.86,lng:2.35},
+ {c:"Italy",f:"🇮🇹",t:"At the end of the night the couple shatters a glass or vase: however many pieces it breaks into, that's how many happy years await them.",m:"An Italian wedding finale — the more shards, the better the fortune.",lat:41.90,lng:12.50},
+ {c:"Spain",f:"🇪🇸",t:"The groom's friends take scissors to his tie, cut it into little pieces, and auction the scraps off to guests.",m:"The tie-cutting auction of Spanish weddings — proceeds go to the newlyweds.",lat:40.42,lng:-3.70},
+ {c:"Sweden",f:"🇸🇪",t:"Whenever the groom leaves the room, every man at the party lines up to kiss the bride — and when she steps out, the women kiss him.",m:"The Swedish kissing tradition: leave your spouse unattended at your own risk.",lat:59.33,lng:18.07},
+ {c:"Norway",f:"🇳🇴",t:"The bride wears an heirloom silver-and-gold crown hung with small tinkling charms; their chime is said to frighten off evil spirits.",m:"The Norwegian bridal crown (brudekrone), passed down through generations.",lat:59.91,lng:10.75},
+ {c:"Scotland (UK)",f:"🏴󠁧󠁢󠁳󠁣󠁴󠁿",t:"Days before the wedding, friends ambush the bride and groom, cover them in soot, treacle, flour and feathers, and parade them through town.",m:"The 'blackening' — a Scottish pre-wedding ordeal: if you can survive this together, marriage will be easy.",lat:56.49,lng:-4.20},
+ {c:"Ireland",f:"🇮🇪",t:"As they speak their vows, the couple's hands are bound together with braided cord — literally tying the knot.",m:"Handfasting, the old Celtic rite of Ireland that gave English its favorite marriage idiom.",lat:53.35,lng:-6.26},
+ {c:"Russia",f:"🇷🇺",t:"Before he may see his bride, the groom must pay a 'ransom' at her door: singing, solving riddles, and bribing her friends at every stair.",m:"Vykup nevesty — the bride-ransom gauntlet that opens a Russian wedding day.",lat:55.76,lng:37.62},
+ {c:"Poland",f:"🇵🇱",t:"At midnight the bride's veil is ceremonially removed and replaced with a cap, while guests chant 'Bitter! Bitter!' until the couple kisses.",m:"The Polish oczepiny marks her passage into married life; the kiss turns 'bitter' sweet.",lat:52.23,lng:21.01},
+ {c:"Greece",f:"🇬🇷",t:"During the first dance, guests pin money to the couple's clothes until they twirl in a rustling suit of banknotes.",m:"The Greek money dance — some regions add joyful plate-smashing. Opa!",lat:37.98,lng:23.73},
+ {c:"Nigeria",f:"🇳🇬",t:"As the couple dances, guests 'make it rain', showering them with cash that designated aunties sweep up into bags.",m:"Money spraying — the glittering centerpiece of a Nigerian owambe celebration.",lat:6.52,lng:3.37},
+ {c:"Kenya",f:"🇰🇪",t:"As the bride leaves with her new husband, her father spits on her head and chest — and this is the highest of blessings.",m:"A Maasai father's blessing in Kenya: spitting conveys good fortune, not contempt.",lat:-1.29,lng:36.82},
+ {c:"Morocco",f:"🇲🇦",t:"The bride makes her entrance lifted high on a cushioned platform carried on the shoulders of four men, circling the hall like a queen.",m:"The amariya entrance of a Moroccan wedding — celebrations can span several days.",lat:31.63,lng:-7.99},
+ {c:"South Africa",f:"🇿🇦",t:"After the wedding, the bride presents blankets and gifts to her in-laws, family member by family member, in a day-long ceremony.",m:"Umabo, the Zulu gift ceremony of South Africa that formally joins two families.",lat:-28.53,lng:30.89},
+ {c:"Mexico",f:"🇲🇽",t:"During the vows a giant loop of rope or flowers is draped around both of them in a figure eight, and the groom hands over thirteen gold coins.",m:"El lazo and las arras — the lasso and thirteen coins of a Mexican wedding.",lat:19.43,lng:-99.13},
+ {c:"Guatemala",f:"🇬🇹",t:"To open the reception, the groom's mother smashes a white ceramic bell filled with rice, flour and grain at the newlyweds' feet.",m:"Breaking the white bell — a Guatemalan blessing of abundance.",lat:14.63,lng:-90.51},
+ {c:"Peru",f:"🇵🇪",t:"Ribbons dangle from between the wedding cake's layers; each single woman pulls one — the ribbon with a ring tied to it means she marries next.",m:"The Peruvian cake pull — a fairer cousin of the bouquet toss.",lat:-12.05,lng:-77.04},
+ {c:"Brazil",f:"🇧🇷",t:"The bride writes the names of her single friends inside the hem of her dress — good luck for their own future marriages.",m:"A Brazilian tradition, along with golden 'bem-casados' sweets meaning 'well-married'.",lat:-23.55,lng:-46.63},
+ {c:"Canada",f:"🇨🇦",t:"At the reception, the older unmarried siblings of the couple must dance in outrageous colorful socks while guests pelt them with money.",m:"The sock dance of French-Canadian weddings in Quebec.",lat:46.81,lng:-71.21},
+ {c:"United States",f:"🇺🇸",t:"The couple leaps over a decorated broom laid on the floor, sweeping away the past and jumping into their new life together.",m:"Jumping the broom — an African-American tradition dating to the era of slavery, still honored today.",lat:33.75,lng:-84.39},
+ {c:"New Zealand",f:"🇳🇿",t:"Instead of a kiss, the couple and their guests press noses and foreheads together, sharing a single breath.",m:"The hongi — the Māori greeting that joins the breath of life (hā).",lat:-36.85,lng:174.76},
+ {c:"Fiji",f:"🇫🇯",t:"Before he may even propose, a man must present the bride's father with a polished whale's tooth.",m:"The tabua — Fiji's most treasured ceremonial gift.",lat:-18.14,lng:178.44},
+ {c:"Australia",f:"🇦🇺",t:"Guests each hold a stone during the ceremony, then drop them into a bowl the couple keeps forever — the weight of everyone's blessing.",m:"The unity bowl, a modern Australian favorite with roots in Aboriginal stone ceremonies.",lat:-33.87,lng:151.21}
+];
+
+/* =============== MODES =============== */
+const MODES={
+ proverbs:{
+   name:"ProverbGuessr", ic:"❝", pool:PROVERBS, type:"point", decay:2000,
+   hint:"Where was this said first? Click the map",
+   q:p=>({text:"“"+p.t+"”", img:null}),
+   reveal:p=>({title:p.f+"  "+p.c, sub:p.lang+" proverb", body:p.m, img:null})
+ },
+ myths:{
+   name:"MythGuessr", ic:"🐉", pool:MYTHS, type:"region", decay:1500,
+   hint:"The answer is a region — full points anywhere inside it",
+   q:p=>({text:p.d, img:null}),
+   reveal:p=>({title:p.n, sub:"Homeland: "+p.rl, body:p.m, img:p.img?WM+p.img:null})
+ },
+ currency:{
+   name:"CurrencyGuessr", ic:"💰", pool:CURRENCIES, type:"point", decay:2000,
+   hint:"Whose money is this? Study the script and symbols — the name is classified",
+   q:p=>({text:null, img:CFP(p.img), red:REDACT[p.c]||[]}),
+   reveal:p=>({title:p.f+"  "+p.c, sub:p.cur, body:p.m, img:CFP(p.img)})
+ },
+ weddings:{
+   name:"WeddingGuessr", ic:"💍", pool:WEDDINGS, type:"point", decay:2000,
+   hint:"Where do couples celebrate this way? Click the map",
+   q:p=>({text:p.t, img:null}),
+   reveal:p=>({title:p.f+"  "+p.c, sub:"Wedding tradition", body:p.m, img:null})
+ }
+};
+const ROUNDS=5, MAXPTS=5000;
+
+/* =============== Seeded shuffle =============== */
+function xmur3(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19;}return function(){h=Math.imul(h^(h>>>16),2246822507);h=Math.imul(h^(h>>>13),3266489909);return(h^=h>>>16)>>>0;};}
+function mulberry32(a){return function(){let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+function seededPick(seed,pool,n){
+  const rng=mulberry32(xmur3(seed.toUpperCase())());
+  const idx=pool.map((_,i)=>i);
+  for(let i=idx.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]];}
+  return idx.slice(0,n).map(i=>pool[i]);
+}
+function randomSeed(){const A="ABCDEFGHJKMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<5;i++)s+=A[Math.floor(Math.random()*A.length)];return s;}
+
+/* =============== Geometry =============== */
+function haversine(a,b){
+  const R=6371,rad=x=>x*Math.PI/180;
+  const dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);
+  const h=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function distToTarget(g,p,mode){
+  if(mode.type==="point") return haversine(g,{lat:p.lat,lng:p.lng});
+  let best=Infinity;
+  for(const [la,ln,r] of p.circles){
+    const d=Math.max(0,haversine(g,{lat:la,lng:ln})-r);
+    if(d<best)best=d;
+  }
+  return best;
+}
+function scoreFor(d,mode){
+  if(d<=(mode.type==="point"?50:0)) return MAXPTS;
+  return Math.round(MAXPTS*Math.exp(-d/mode.decay));
+}
+
+/* =============== State =============== */
+let map,guessMarker=null,answerLayers=[];
+let modeKey="proverbs",seed="",deck=[],round=0,total=0,results=[];
+const $=id=>document.getElementById(id);
+const guessIcon=()=>L.divIcon({className:"",html:'<div class="pin pin-guess"></div>',iconSize:[18,18],iconAnchor:[9,18]});
+const answerIcon=()=>L.divIcon({className:"",html:'<div class="pin pin-answer"></div>',iconSize:[18,18],iconAnchor:[9,18]});
+
+function initMap(){
+  map=L.map("map",{worldCopyJump:true,minZoom:2}).setView([22,10],2);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png",{
+    attribution:'&copy; OpenStreetMap &copy; CARTO · images: Wikimedia Commons',subdomains:"abcd",maxZoom:18
+  }).addTo(map);
+  map.on("click",e=>{
+    if($("reveal").classList.contains("show"))return;
+    if(guessMarker)map.removeLayer(guessMarker);
+    guessMarker=L.marker(e.latlng,{icon:guessIcon()}).addTo(map);
+    const b=$("guessBtn");b.disabled=false;b.textContent="Confirm Guess";
+  });
+}
+
+function startGame(mk,newSeed){
+  modeKey=mk;
+  seed=(newSeed||randomSeed()).toUpperCase();
+  const mode=MODES[modeKey];
+  deck=seededPick(modeKey+"-"+seed,mode.pool,ROUNDS);
+  round=0;total=0;results=[];
+  $("homeScreen").style.display="none";
+  $("endScreen").style.display="none";
+  $("game").style.display="block";
+  $("modeChip").textContent=mode.name+" · "+seed;
+  $("qCard").dataset.ic=mode.ic;
+  if(!map)initMap();
+  setTimeout(()=>map.invalidateSize(),60);
+  showRound();
+}
+
+function clearLayers(){
+  if(guessMarker)map.removeLayer(guessMarker);
+  guessMarker=null;
+  answerLayers.forEach(l=>map.removeLayer(l));
+  answerLayers=[];
+}
+
+function showRound(){
+  clearLayers();
+  $("reveal").classList.remove("show");
+  const mode=MODES[modeKey],p=deck[round],q=mode.q(p);
+  $("qText").textContent=q.text||"";
+  $("qText").style.display=q.text?"block":"none";
+  document.querySelectorAll("#qImgBox .redact").forEach(el=>el.remove());
+  if(q.img){
+    $("qImg").src=q.img;$("qImgWrap").style.display="block";
+    (q.red||[]).forEach(([x,y,w,h])=>{
+      const r=document.createElement("div");
+      r.className="redact";
+      r.style.left=(x*100)+"%"; r.style.top=(y*100)+"%";
+      r.style.width=(w*100)+"%"; r.style.height=(h*100)+"%";
+      $("qImgBox").appendChild(r);
+    });
+  }
+  else {$("qImgWrap").style.display="none";$("qImg").removeAttribute("src");}
+  $("qHint").textContent=mode.hint;
+  $("roundChip").textContent="Round "+(round+1)+" / "+ROUNDS;
+  $("scoreChip").textContent=total.toLocaleString()+" pts";
+  const b=$("guessBtn");b.disabled=true;b.textContent="Place a pin to guess";
+  map.setView([22,10],2,{animate:true});
+}
+
+function confirmGuess(){
+  if(!guessMarker)return;
+  const mode=MODES[modeKey],p=deck[round];
+  const g=guessMarker.getLatLng();
+  const d=distToTarget({lat:g.lat,lng:g.lng},p,mode);
+  const pts=scoreFor(d,mode);
+  total+=pts;
+  const label=mode.type==="region"?p.n:(p.f+" "+p.c);
+  results.push({label:label,d:Math.round(d),pts:pts,region:mode.type==="region"});
+  const bounds=L.latLngBounds([[g.lat,g.lng]]);
+  if(mode.type==="point"){
+    const m=L.marker([p.lat,p.lng],{icon:answerIcon()}).addTo(map);
+    const ln=L.polyline([[g.lat,g.lng],[p.lat,p.lng]],{color:"#26211a",weight:2,dashArray:"6 8",opacity:.75}).addTo(map);
+    answerLayers.push(m,ln);
+    bounds.extend([p.lat,p.lng]);
+  } else {
+    for(const [la,ln,r] of p.circles){
+      const c=L.circle([la,ln],{radius:r*1000,color:"#bf4d28",weight:2,fillColor:"#bf4d28",fillOpacity:.14,dashArray:"5 7"}).addTo(map);
+      answerLayers.push(c);
+      bounds.extend(c.getBounds());
+    }
+  }
+  map.fitBounds(bounds.pad(.3));
+  const rv=mode.reveal(p);
+  $("revealTitle").textContent=rv.title;
+  $("revealSub").textContent=rv.sub;
+  $("revealBody").textContent=rv.body;
+  if(rv.img){$("revealImg").src=rv.img;$("revealImgWrap").style.display="block";}
+  else {$("revealImgWrap").style.display="none";$("revealImg").removeAttribute("src");}
+  $("revealDist").textContent=(mode.type==="region")
+    ? (d===0?"Your pin is inside the region — perfect!":"Your pin was "+Math.round(d).toLocaleString()+" km from the region's edge")
+    : "Your pin landed "+Math.round(d).toLocaleString()+" km away";
+  $("revealPts").textContent="+"+pts.toLocaleString();
+  $("scoreChip").textContent=total.toLocaleString()+" pts";
+  $("guessBtn").disabled=true;
+  $("reveal").classList.add("show");
+  const fill=$("ptsFill");fill.style.width="0%";
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{fill.style.width=(pts/MAXPTS*100)+"%";}));
+  $("nextBtn").textContent=(round===ROUNDS-1)?"See Final Score →":"Next →";
+}
+
+function rankFor(t){
+  if(t>=23000)return "World Elder";
+  if(t>=18000)return "Keeper of Legends";
+  if(t>=12000)return "Caravan Sage";
+  if(t>=6000)return "Wandering Storyteller";
+  return "Village Apprentice";
+}
+
+function endGame(){
+  $("game").style.display="none";
+  $("endScreen").style.display="flex";
+  $("endKicker").textContent=MODES[modeKey].name+" · code "+seed;
+  $("endRank").textContent="“"+rankFor(total)+"”";
+  $("endScore").innerHTML=total.toLocaleString()+' <span>/ 25,000</span>';
+  $("endRounds").innerHTML=results.map((r,i)=>
+    '<div class="rrow"><span class="c">'+(i+1)+". "+r.label+'</span>'+
+    '<span class="d">'+(r.region&&r.d===0?"inside region":r.d.toLocaleString()+" km")+'</span>'+
+    '<span class="p">'+r.pts.toLocaleString()+'</span></div>').join("");
+  $("copyMsg").textContent="";
+}
+
+/* =============== Wire up =============== */
+$("seedInput").placeholder=randomSeed();
+document.querySelectorAll(".mode").forEach(el=>{
+  el.addEventListener("click",()=>{
+    const v=$("seedInput").value.trim();
+    startGame(el.dataset.mode,v||$("seedInput").placeholder);
+  });
+});
+$("guessBtn").addEventListener("click",confirmGuess);
+$("nextBtn").addEventListener("click",()=>{round++;if(round>=ROUNDS)endGame();else showRound();});
+$("menuBtn").addEventListener("click",()=>{
+  $("game").style.display="none";
+  $("homeScreen").style.display="flex";
+  $("seedInput").placeholder=randomSeed();
+});
+$("homeBtn").addEventListener("click",()=>{
+  $("endScreen").style.display="none";
+  $("homeScreen").style.display="flex";
+  $("seedInput").placeholder=randomSeed();
+});
+$("againBtn").addEventListener("click",()=>startGame(modeKey,randomSeed()));
+$("rematchBtn").addEventListener("click",()=>startGame(modeKey,seed));
+$("copyBtn").addEventListener("click",()=>{
+  const msg="🌍 "+MODES[modeKey].name+" challenge! I scored "+total.toLocaleString()+"/25,000 as a "+rankFor(total)+
+            ". Open guessr-atlas.html, pick "+MODES[modeKey].name+", enter code "+seed+" and beat me!";
+  const done=()=>{$("copyMsg").textContent="Challenge copied — send it to a friend!";};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(msg).then(done).catch(()=>{$("copyMsg").textContent="Code: "+seed;});
+  } else {$("copyMsg").textContent="Code: "+seed;}
+});
+$("qImg").addEventListener("error",()=>{
+  $("qImgWrap").style.display="none";
+  $("qText").style.display="block";
+  $("qText").textContent="(The banknote image could not be loaded — are you online? Skip with a wild guess!)";
+});
+$("revealImg").addEventListener("error",()=>{$("revealImgWrap").style.display="none";});
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Enter")return;
+  if($("game").style.display==="block"){
+    if($("reveal").classList.contains("show"))$("nextBtn").click();
+    else if(!$("guessBtn").disabled)confirmGuess();
+  }
+});
+</script>
+</body>
+</html>
