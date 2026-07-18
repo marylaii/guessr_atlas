@@ -101,8 +101,24 @@
   }
   #qText{font-family:'Fraunces',serif; font-style:italic; font-weight:500; font-size:clamp(16px,2.4vw,21px); line-height:1.45;}
   #qImgWrap{margin:6px 0 4px; display:none;}
-  #qImgBox{position:relative; display:inline-block; line-height:0;}
+  #qImgBox{position:relative; display:inline-block; line-height:0; cursor:zoom-in;}
   #qImg{max-width:100%; max-height:200px; border:1px solid var(--line); border-radius:4px; background:#fffdf6; box-shadow:0 8px 18px -10px rgba(38,33,26,.4);}
+  #qOrig{
+    font-family:'Fraunces',serif; font-weight:700; font-size:clamp(15px,2.2vw,19px);
+    color:var(--teal); margin-bottom:8px; line-height:1.4;
+  }
+  /* ---------- Lightbox ---------- */
+  #lightbox{
+    position:fixed; inset:0; z-index:3000; display:none; align-items:center; justify-content:center;
+    background:rgba(20,17,12,.88); cursor:zoom-out; padding:20px;
+  }
+  #lightbox.show{display:flex;}
+  #lbBox{position:relative; display:inline-block; line-height:0;}
+  #lbImg{max-width:92vw; max-height:88vh; border:2px solid var(--gold); border-radius:4px; background:#fffdf6; box-shadow:0 30px 80px rgba(0,0,0,.6);}
+  #lbHint{
+    position:absolute; bottom:-28px; left:50%; transform:translateX(-50%);
+    color:var(--paper); font-size:12px; letter-spacing:.14em; text-transform:uppercase; white-space:nowrap;
+  }
   .redact{
     position:absolute; background:repeating-linear-gradient(45deg,#26211a,#26211a 6px,#332c22 6px,#332c22 12px);
     border:1px solid var(--gold); border-radius:2px; box-shadow:inset 0 0 6px rgba(0,0,0,.6);
@@ -122,7 +138,7 @@
   #reveal.show{transform:translateY(0);}
   .reveal-grid{display:flex; gap:22px; align-items:center; flex-wrap:wrap; max-width:1050px; margin:0 auto;}
   #revealImgWrap{flex:0 0 auto; display:none;}
-  #revealImg{max-width:170px; max-height:150px; border:1px solid var(--line); border-radius:4px; box-shadow:0 8px 18px -10px rgba(38,33,26,.4);}
+  #revealImg{max-width:170px; max-height:150px; border:1px solid var(--line); border-radius:4px; box-shadow:0 8px 18px -10px rgba(38,33,26,.4); cursor:zoom-in;}
   .reveal-left{flex:1 1 300px;}
   #revealTitle{font-family:'Fraunces',serif; font-weight:900; font-size:clamp(22px,3.6vw,30px);}
   #revealSub{color:var(--terra); font-weight:700; font-size:12.5px; letter-spacing:.14em; text-transform:uppercase; margin:2px 0 7px;}
@@ -164,18 +180,18 @@
 <!-- HOME -->
 <div class="screen" id="homeScreen">
   <div class="panel">
-    <div class="kicker">Three journeys · one map</div>
+    <div class="kicker">Four journeys · one map</div>
     <h1>The Guessr <em>Atlas</em></h1>
     <p class="tagline">Read the clue, drop a pin on the world, learn something on every reveal.</p>
     <div class="modes">
       <div class="mode" data-mode="proverbs">
         <div class="ic">🗣️</div><b>ProverbGuessr</b>
-        <p>A folk proverb, translated literally. Guess the country it was born in.</p>
+        <p>A folk proverb in its original language, with translation. Guess where it was born.</p>
         <span class="tag">53 proverbs</span>
       </div>
       <div class="mode" data-mode="myths">
         <div class="ic">🐉</div><b>MythGuessr</b>
-        <p>A creature of folklore. The answer is a <i>region</i> — score full points anywhere inside its homeland.</p>
+        <p>A creature of folklore, with classic artwork. The answer is a <i>region</i> — full points anywhere inside its homeland.</p>
         <span class="tag">34 creatures</span>
       </div>
       <div class="mode" data-mode="currency">
@@ -193,7 +209,7 @@
       <label for="seedInput">Challenge code (share for identical rounds):</label>
       <input id="seedInput" maxlength="8" spellcheck="false" autocomplete="off">
     </div>
-    <p class="footnote">5 rounds · up to 5,000 pts each · pick a journey above to begin<br>Banknote &amp; creature images are hotlinked live from Wikipedia / Wikimedia Commons — nothing is stored.</p>
+    <p class="footnote">5 rounds · up to 5,000 pts each · click any image to zoom · map names appear when you zoom in<br>Images load live from Wikipedia / Wikimedia Commons.</p>
   </div>
 </div>
 
@@ -211,8 +227,9 @@
     </div>
   </div>
   <div id="qCard" data-ic="❝">
+    <div id="qOrig" style="display:none;"></div>
     <div id="qText"></div>
-    <div id="qImgWrap"><span id="qImgBox"><img id="qImg" alt="banknote" referrerpolicy="no-referrer"></span></div>
+    <div id="qImgWrap"><span id="qImgBox" title="Click to enlarge"><img id="qImg" alt="clue image" referrerpolicy="no-referrer"></span></div>
     <div id="qHint"></div>
   </div>
   <div id="guessBar">
@@ -234,6 +251,11 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lightbox">
+  <span id="lbBox"><img id="lbImg" alt="enlarged image" referrerpolicy="no-referrer"><span id="lbHint">Click anywhere or press Esc to close</span></span>
 </div>
 
 <!-- END -->
@@ -264,7 +286,7 @@ const PROVERBS = [
  {c:"Kenya",f:"🇰🇪",lang:"Swahili",t:"Hurry, hurry has no blessing.",m:"'Haraka haraka haina baraka' — rushing invites mistakes. Take the unhurried road.",lat:-1.29,lng:36.82},
  {c:"Ghana",f:"🇬🇭",lang:"Akan (Twi)",t:"The ruin of a nation begins in the homes of its people.",m:"An Akan teaching: a society's decay or strength starts with everyday family life.",lat:6.69,lng:-1.62},
  {c:"Zimbabwe",f:"🇿🇼",lang:"Shona",t:"If you can walk, you can dance. If you can talk, you can sing.",m:"A Shona celebration of everyday joy — art belongs to everyone, not just experts.",lat:-17.83,lng:31.05},
- {c:"Egypt",f:"🇪🇬",lang:"Arabic",t:"The barking of dogs does not disturb the man on a camel.",m:"Ride above petty criticism — those going somewhere shouldn't stoop to every noise below.",lat:30.04,lng:31.24},
+ {c:"Egypt",f:"🇪🇬",lang:"Arabic",t:"The dogs bark, but the caravan moves on.",m:"Ride above petty criticism — those going somewhere shouldn't stop for every noise along the road.",lat:30.04,lng:31.24},
  {c:"South Africa",f:"🇿🇦",lang:"Zulu",t:"A person is a person through other people.",m:"'Umuntu ngumuntu ngabantu' — the heart of ubuntu philosophy: our humanity is bound together.",lat:-28.53,lng:30.89},
  {c:"Madagascar",f:"🇲🇬",lang:"Malagasy",t:"Let your love be like the misty rain: coming softly, but flooding the river.",m:"A Malagasy image of quiet devotion — gentle daily acts that add up to something immense.",lat:-18.88,lng:47.51},
  {c:"Mali",f:"🇲🇱",lang:"Bambara",t:"Knowledge is like a baobab tree — no one person's arms can embrace it.",m:"From the land of Timbuktu's libraries: learning is too vast for any single mind.",lat:12.65,lng:-8.00},
@@ -472,30 +494,86 @@ const WEDDINGS = [
  {c:"Australia",f:"🇦🇺",t:"Guests each hold a stone during the ceremony, then drop them into a bowl the couple keeps forever — the weight of everyone's blessing.",m:"The unity bowl, a modern Australian favorite with roots in Aboriginal stone ceremonies.",lat:-33.87,lng:151.21}
 ];
 
+/* Proverbs in their original language (shown in the riddle; omitted where no reliable original exists) */
+const PORIG={
+ "Ethiopia":"ድር ቢያብር አንበሳ ያስር","Nigeria":"Odò tó bá gbàgbé orísun rẹ̀, gbígbẹ ló máa gbẹ","Kenya":"Haraka haraka haina baraka",
+ "Egypt":"الكلاب تنبح والقافلة تسير","South Africa":"Umuntu ngumuntu ngabantu","Madagascar":"Ny fitiavana tahaka ny erika: madinika fa mahatondra-drano",
+ "Tanzania":"Haba na haba, hujaza kibaba","Morocco":"التعليم في الصغر كالنقش على الحجر","Japan":"七転び八起き",
+ "China":"种一棵树最好的时间是二十年前，其次是现在","South Korea":"낮말은 새가 듣고 밤말은 쥐가 듣는다","India":"अतिथि देवो भव",
+ "Vietnam":"Ăn quả nhớ kẻ trồng cây","Thailand":"ช้า ๆ ได้พร้าเล่มงาม","Indonesia":"Karena nila setitik, rusak susu sebelanga",
+ "Philippines":"Ang hindi marunong lumingon sa pinanggalingan ay hindi makararating sa paroroonan",
+ "Mongolia":"Айвал бүү хий, хийвэл бүү ай","Kazakhstan":"Туған жердей жер болмас, туған елдей ел болмас",
+ "Afghanistan":"قطره قطره دریا می‌شود","Bangladesh":"মাছের তেলে মাছ ভাজা",
+ "Turkey":"Kahve; cehennem gibi kara, ölüm gibi güçlü, aşk gibi tatlı olmalı","Iran":"شک کلید دانش است",
+ "Saudi Arabia":"اعقلها وتوكل","Lebanon":"الكتاب بستان يُحمل في الجيب",
+ "Ireland":"Gáire maith agus codladh fada — an dá leigheas is fearr i leabhar an dochtúra","Iceland":"Blindur er bóklaus maður",
+ "Russia":"Доверяй, но проверяй","Italy":"Non tutte le ciambelle riescono col buco","Spain":"«Mañana» suele ser el día más ajetreado de la semana",
+ "Greece":"Η κοινωνία μεγαλουργεί όταν οι γέροντες φυτεύουν δέντρα που στη σκιά τους δεν θα καθίσουν ποτέ",
+ "Germany":"Aller Anfang ist schwer","Portugal":"Deus escreve direito por linhas tortas",
+ "Sweden":"Delad glädje är dubbel glädje, delad sorg är halv sorg","Poland":"Nie mój cyrk, nie moje małpy",
+ "Netherlands":"Hoge bomen vangen veel wind","France":"Petit à petit, l'oiseau fait son nid",
+ "Ukraine":"До церкви близько, та йти слизько; до корчми далеченько, та йду помаленьку",
+ "Mexico":"Camarón que se duerme se lo lleva la corriente","Brazil":"Água mole em pedra dura, tanto bate até que fura",
+ "Argentina":"No hay mal que dure cien años","Peru":"Ama sua, ama llulla, ama quella","Haiti":"Dèyè mòn, gen mòn",
+ "Jamaica":"Wanti wanti cyaan get it, getti getti nuh want it",
+ "New Zealand":"He aha te mea nui o te ao? He tangata, he tangata, he tangata",
+ "Samoa":"O le ala i le pule o le tautua","Hawaiʻi (USA)":"ʻAʻohe hana nui ke alu ʻia"
+};
+
+/* Wedding tradition images (Wikimedia hotlinks; text-only where no good image exists) */
+const WIMG={
+ "India":"commons/thumb/0/00/Henna_tattoo_%28Mehndi%29_at_a_wedding_in_India_01.jpg/960px-Henna_tattoo_%28Mehndi%29_at_a_wedding_in_India_01.jpg",
+ "China":"commons/thumb/9/9f/Everyday_Life_in_Old_China_06.jpg/960px-Everyday_Life_in_Old_China_06.jpg",
+ "Japan":"commons/5/5c/Shinto_wedding_shrine_tokyo.jpg",
+ "South Korea":"commons/2/2a/Korean_traditional_wedding.jpg",
+ "Philippines":"commons/thumb/3/39/Wedding_at_Barasoain_Church_02.jpg/960px-Wedding_at_Barasoain_Church_02.jpg",
+ "Indonesia":"commons/0/0b/Pernikahan_Jawa-Javanese_Wedding_2011_Bennylin_05.jpg",
+ "Malaysia":"commons/6/6e/Traditional_marriage_attire_of_Tidung_people.jpg",
+ "Cambodia":"commons/5/5b/Cambodian_Couple_at_Angkor_Wat.jpg",
+ "Vietnam":"commons/thumb/0/00/Annamese_wedding.jpg/960px-Annamese_wedding.jpg",
+ "Pakistan":"commons/c/cb/Pakistani_weddings_Rituals.jpg",
+ "Israel":"commons/e/ec/Jozef_Israels_Joodse_bruiloft_1903.jpg",
+ "Turkey":"commons/thumb/b/b9/Wedding_Henna.jpg/960px-Wedding_Henna.jpg",
+ "Germany":"commons/thumb/1/18/Polterabend_2007_a.JPG/960px-Polterabend_2007_a.JPG",
+ "France":"commons/thumb/a/a0/Croquembouche_wedding_cake.jpg/960px-Croquembouche_wedding_cake.jpg",
+ "Norway":"commons/5/5e/Altenburger_Hormt_1624_Volkskundemuseum_Erfurt.jpg",
+ "Ireland":"commons/thumb/f/f5/Betrothed_LCCN2003666755.jpg/960px-Betrothed_LCCN2003666755.jpg",
+ "Greece":"commons/0/0f/Greek_Wedding_Photography_Money_Dance.jpg",
+ "Nigeria":"commons/5/50/Fulani_traditional_wedding_01.jpg",
+ "Kenya":"commons/thumb/9/99/Maasai_tribe.jpg/960px-Maasai_tribe.jpg",
+ "Morocco":"commons/a/a3/Tapiro_1891_Pentinat_de_la_favorita.jpg",
+ "South Africa":"commons/thumb/2/2e/Zulu_Culture%2C_KwaZulu-Natal%2C_South_Africa_%2820325329170%29.jpg/960px-Zulu_Culture%2C_KwaZulu-Natal%2C_South_Africa_%2820325329170%29.jpg",
+ "Mexico":"commons/thumb/d/d6/Wedding_with_wedding_cords_in_hand.jpg/960px-Wedding_with_wedding_cords_in_hand.jpg",
+ "Brazil":"commons/thumb/9/9e/Bem-casado.JPG/960px-Bem-casado.JPG",
+ "United States":"commons/6/66/Catnach_broomstick-wedding_1822.jpg",
+ "New Zealand":"commons/thumb/4/47/Powhiri%2C_USAF.jpg/960px-Powhiri%2C_USAF.jpg",
+ "Fiji":"commons/thumb/f/f5/Sperm-whale-tooth_hg.jpg/960px-Sperm-whale-tooth_hg.jpg"
+};
+
 /* =============== MODES =============== */
 const MODES={
  proverbs:{
    name:"ProverbGuessr", ic:"❝", pool:PROVERBS, type:"point", decay:2000,
    hint:"Where was this said first? Click the map",
-   q:p=>({text:"“"+p.t+"”", img:null}),
+   q:p=>({text:"“"+p.t+"”", orig:PORIG[p.c]||null, img:null}),
    reveal:p=>({title:p.f+"  "+p.c, sub:p.lang+" proverb", body:p.m, img:null})
  },
  myths:{
    name:"MythGuessr", ic:"🐉", pool:MYTHS, type:"region", decay:1500,
    hint:"The answer is a region — full points anywhere inside it",
-   q:p=>({text:p.d, img:null}),
+   q:p=>({text:p.d, img:p.img?WM+p.img:null}),
    reveal:p=>({title:p.n, sub:"Homeland: "+p.rl, body:p.m, img:p.img?WM+p.img:null})
  },
  currency:{
    name:"CurrencyGuessr", ic:"💰", pool:CURRENCIES, type:"point", decay:2000,
-   hint:"Whose money is this? Study the script and symbols — the name is classified",
+   hint:"Whose money is this? The country's name is classified",
    q:p=>({text:null, img:CFP(p.img), red:REDACT[p.c]||[]}),
    reveal:p=>({title:p.f+"  "+p.c, sub:p.cur, body:p.m, img:CFP(p.img)})
  },
  weddings:{
    name:"WeddingGuessr", ic:"💍", pool:WEDDINGS, type:"point", decay:2000,
    hint:"Where do couples celebrate this way? Click the map",
-   q:p=>({text:p.t, img:null}),
+   q:p=>({text:p.t, img:WIMG[p.c]?WM+WIMG[p.c]:null}),
    reveal:p=>({title:p.f+"  "+p.c, sub:"Wedding tradition", body:p.m, img:null})
  }
 };
@@ -545,6 +623,10 @@ function initMap(){
   L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png",{
     attribution:'&copy; OpenStreetMap &copy; CARTO · images: Wikimedia Commons',subdomains:"abcd",maxZoom:18
   }).addTo(map);
+  // Place names appear only once you zoom in — no free answers at world view
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png",{
+    subdomains:"abcd",minZoom:5,maxZoom:18
+  }).addTo(map);
   map.on("click",e=>{
     if($("reveal").classList.contains("show"))return;
     if(guessMarker)map.removeLayer(guessMarker);
@@ -576,12 +658,16 @@ function clearLayers(){
   answerLayers=[];
 }
 
+let curQ=null;
 function showRound(){
   clearLayers();
   $("reveal").classList.remove("show");
   const mode=MODES[modeKey],p=deck[round],q=mode.q(p);
+  curQ=q;
   $("qText").textContent=q.text||"";
   $("qText").style.display=q.text?"block":"none";
+  $("qOrig").textContent=q.orig||"";
+  $("qOrig").style.display=q.orig?"block":"none";
   document.querySelectorAll("#qImgBox .redact").forEach(el=>el.remove());
   if(q.img){
     $("qImg").src=q.img;$("qImgWrap").style.display="block";
@@ -693,6 +779,28 @@ $("copyBtn").addEventListener("click",()=>{
     navigator.clipboard.writeText(msg).then(done).catch(()=>{$("copyMsg").textContent="Code: "+seed;});
   } else {$("copyMsg").textContent="Code: "+seed;}
 });
+/* Lightbox: zoom any clue or reveal image (redactions preserved on clue images) */
+function openLightbox(src,red){
+  $("lbImg").src=src;
+  document.querySelectorAll("#lbBox .redact").forEach(el=>el.remove());
+  (red||[]).forEach(([x,y,w,h])=>{
+    const r=document.createElement("div");
+    r.className="redact";
+    r.style.left=(x*100)+"%"; r.style.top=(y*100)+"%";
+    r.style.width=(w*100)+"%"; r.style.height=(h*100)+"%";
+    $("lbBox").appendChild(r);
+  });
+  $("lightbox").classList.add("show");
+}
+$("qImgBox").addEventListener("click",()=>{
+  if(!curQ||!curQ.img)return;
+  openLightbox(curQ.img.replace("?width=640","?width=1200"),curQ.red);
+});
+$("revealImg").addEventListener("click",()=>{
+  const s=$("revealImg").getAttribute("src");
+  if(s)openLightbox(s.replace("?width=640","?width=1200"),null);
+});
+$("lightbox").addEventListener("click",()=>$("lightbox").classList.remove("show"));
 $("qImg").addEventListener("error",()=>{
   $("qImgWrap").style.display="none";
   $("qText").style.display="block";
@@ -700,6 +808,7 @@ $("qImg").addEventListener("error",()=>{
 });
 $("revealImg").addEventListener("error",()=>{$("revealImgWrap").style.display="none";});
 document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){$("lightbox").classList.remove("show");return;}
   if(e.key!=="Enter")return;
   if($("game").style.display==="block"){
     if($("reveal").classList.contains("show"))$("nextBtn").click();
